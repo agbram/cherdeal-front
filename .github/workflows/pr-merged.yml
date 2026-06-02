@@ -1,0 +1,33 @@
+name: Notify PR Merged
+
+on:
+  pull_request:
+    types: [closed]
+
+jobs:
+  notify-bot:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Extract Task ID
+        id: extract_task
+        run: |
+          BRANCH_NAME="${{ github.head_ref }}"
+          if [[ $BRANCH_NAME =~ task-([0-9]+) ]]; then
+            echo "task_id=${BASH_REMATCH[1]}" >> $GITHUB_OUTPUT
+          else
+            echo "task_id=" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Send Webhook to Discord Bot
+        if: steps.extract_task.outputs.task_id != ''
+        run: |
+          curl -X POST "${{ secrets.KANBAN_BOT_URL }}/webhook/pr-merged" \
+          -H "Content-Type: application/json" \
+          -H "Authorization: Bearer ${{ secrets.KANBAN_BOT_TOKEN }}" \
+          -d '{
+            "task_id": "'"${{ steps.extract_task.outputs.task_id }}"'",
+            "pr_url": "'"${{ github.event.pull_request.html_url }}"'",
+            "repo": "'"${{ github.repository }}"'",
+            "author": "'"${{ github.actor }}"'"
+          }'
